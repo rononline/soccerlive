@@ -56,6 +56,23 @@ def test_core_normalisation():
     assert tv_nl._core("") == ""
 
 
+def test_strip_us_broadcasts():
+    # ESPN's US feed is wrong for a Dutch viewer, but right elsewhere.
+    assert tv_nl.strip_us_broadcasts("Willem II", "Feyenoord", None, ["ESPN+"]) == []
+    assert tv_nl.strip_us_broadcasts(
+        "Sparta Rotterdam", "N.E.C.", None, ["ESPN+", "ESPN 3"]
+    ) == ["ESPN 3"]
+    assert tv_nl.strip_us_broadcasts(
+        "Feyenoord", "Benfica", "uefa.champions", ["ESPN+", "ESPN Deportes"]
+    ) == []
+    assert tv_nl.strip_us_broadcasts(
+        "Telstar", "FC Groningen", None, ["ESPN 2"]
+    ) == ["ESPN 2"]
+    # A fixture with no Dutch club keeps whatever ESPN reported.
+    assert tv_nl.strip_us_broadcasts("Miami", "Wake Forest", None, ["ESPN+"]) == ["ESPN+"]
+    assert tv_nl.strip_us_broadcasts("Ajax", "FC Utrecht", None, []) == []
+
+
 def test_clean_channel_strips_quality_suffix():
     assert tv_nl._clean_channel("ESPN 2 UHD") == "ESPN 2"
     assert tv_nl._clean_channel("ESPN HD") == "ESPN"

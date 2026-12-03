@@ -1160,6 +1160,19 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
         self._pending_events = []
         self._save_store_needed = False
 
+        # A sensor type this provider has no endpoint for can never return data
+        # — ESPN dropped its top-scorer `/leaders`, which now 404s — so skip the
+        # request instead of spending one per poll on a certain miss.
+        # `_sync_status()` reports this as `provider_unsupported`; the adaptive
+        # timer is still re-armed so nothing downstream stalls.
+        if not sensor_type_supported(self._provider, self._sensor_type):
+            _LOGGER.debug(
+                "Skipping update for %s: %s has no endpoint for sensor type %s",
+                self._name, self._provider, self._sensor_type,
+            )
+            self._schedule_live_refresh()
+            return
+
         # Diagnostic context (#32): the adaptive phase and the live flag are what
         # decide whether an idle poll is skipped. Home Assistant polls this
         # entity on its own ~30s cadence, so a bare "Starting update" line was
@@ -2981,12 +2994,22 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
             match_data = process_match_data(data, self.hass, start_date=self._filter_start_str(), end_date=self._filter_end_str())
             league_info = match_data.get("league_info") or []
             league_logo = (league_info[0].get("logo_href", "") if league_info else "")
+            matches = match_data.get("matches", []) or []
+            # Mirror the API-Football match_day branch: derive the next/live/
+            # recent and schedule scalars from the match list so this sensor
+            # exposes the same next_match_*/schedule_*/has_* attributes instead
+            # of only the raw list. Detection stays off (as on API-Football) so a
+            # whole league's matches don't each dispatch goal/card events.
+            computed_attrs = self._compute_all_matches_attributes(
+                matches, [], detect_events=False
+            )
             return {
                 "state": "Match day",
                 "attributes": {
                     "league_info": league_info,
                     "league_logo": league_logo,
-                    "matches": match_data.get("matches", []),
+                    "matches": matches,
+                    **computed_attrs,
                 },
             }
 

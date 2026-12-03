@@ -6,6 +6,8 @@ from zoneinfo import ZoneInfo
 
 from dateutil import parser
 
+from ..tv_nl import strip_us_broadcasts
+
 
 def _as_dict(v):
     """Return v if it is a dict, otherwise return {}.  Guards against ESPN returning
@@ -262,6 +264,16 @@ def process_match_data(data, hass, team_name=None, team_id=None, next_match_only
 
                 broadcast = _get_broadcast(comp)
                 broadcasts = _get_broadcasts(comp)
+                # ESPN reports its own regional feed here. For a Dutch viewer
+                # that means "ESPN+" on an Eredivisie fixture, so drop it and let
+                # the Ziggo lookup supply the real channel; elsewhere the ESPN
+                # value stands. Empty country -> unchanged (safe fallback).
+                if getattr(getattr(hass, "config", None), "country", None) == "NL":
+                    broadcasts = strip_us_broadcasts(
+                        home_team, away_team, None, broadcasts
+                    )
+                    if broadcast not in broadcasts:
+                        broadcast = broadcasts[0] if broadcasts else ""
                 neutral_site = comp.get("neutralSite", False)
                 tickets_available = comp.get("ticketsAvailable", False)
                 attendance = comp.get("attendance", 0)

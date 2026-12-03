@@ -106,6 +106,25 @@ def is_dutch_relevant(home: str, away: str, competition_code: str | None) -> boo
     return bool((set(_tokens(home)) | set(_tokens(away))) & _NL_CLUB_TOKENS)
 
 
+# ESPN's own geoBroadcasts are geo-targeted to whoever calls the API, so from
+# the Netherlands a Dutch fixture comes back as the American "ESPN+" rather than
+# the channel it actually airs on here — a wrong answer, not a missing one. For
+# a viewer elsewhere ESPN+ *is* right, so the caller gates this on the configured
+# country. Only unambiguous US-only names belong here: a Dutch channel is always
+# written with a space ("ESPN 2"), never "ESPN2", so this can't strip a Dutch one.
+_US_ONLY_CHANNELS = {"espn+", "espn plus", "espn deportes", "espn deportes+"}
+
+
+def strip_us_broadcasts(home, away, competition_code, broadcasts):
+    """Drop US-only channel names from a fixture that airs on Dutch television."""
+    if not broadcasts or not is_dutch_relevant(home, away, competition_code):
+        return broadcasts
+    return [
+        name for name in broadcasts
+        if (name or "").strip().lower() not in _US_ONLY_CHANNELS
+    ]
+
+
 def _extract_channels(
     seg: dict, names: dict, home_core: str, away_core: str, kickoff_ts: float
 ) -> list[str]:

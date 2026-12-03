@@ -1800,3 +1800,21 @@ def test_async_update_publishes_fetch_flip_on_real_refresh():
     assert sensor._coordinator.begins == 1
     assert sensor._coordinator.ends == 1
     assert impl_calls == [True]
+
+
+def test_unsupported_sensor_type_skips_the_request():
+    # ESPN has no top-scorer endpoint, so _async_update_impl must return before
+    # building a URL or fetching, while still re-arming the adaptive timer.
+    sensor = _sensor("top_scorers", provider="espn")
+    scheduled = []
+    sensor._schedule_live_refresh = lambda: scheduled.append(True)
+    sensor._build_url = _calendar_should_not_be_called_factory(sensor)
+    result = asyncio.run(sensor._async_update_impl())
+    assert result is None
+    assert scheduled == [True]
+
+
+def _calendar_should_not_be_called_factory(sensor):
+    async def _boom():
+        raise AssertionError("no request should be made for an unsupported type")
+    return _boom
