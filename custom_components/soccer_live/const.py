@@ -52,7 +52,7 @@ PROVIDER_API_FOOTBALL = "api_football"
 # `provider_capabilities` sensor attribute for introspection.
 PROVIDER_CAPABILITIES = {
     PROVIDER_ESPN: (
-        "fixtures", "scores", "standings", "top_scorers",
+        "fixtures", "scores", "standings",
         "news", "brackets", "lineups", "statistics", "head_to_head",
     ),
     PROVIDER_API_FOOTBALL: (
@@ -66,6 +66,25 @@ PROVIDER_CAPABILITIES = {
 def provider_supports(provider, capability):
     """Whether the given provider supports a capability."""
     return capability in PROVIDER_CAPABILITIES.get(provider, ())
+
+
+# Sensor types whose data comes from a provider endpoint that may not exist for
+# every provider (e.g. ESPN dropped its top-scorer `/leaders` endpoint). A
+# sensor type absent here counts as supported, so a new type can never be
+# flagged unsupported by accident.
+_SENSOR_TYPE_CAPABILITY = {
+    "top_scorers": "top_scorers",
+    "top_assists": "top_assists",
+    "standings": "standings",
+    "news": "news",
+    "bracket": "brackets",
+}
+
+
+def sensor_type_supported(provider, sensor_type):
+    """Whether this provider has an endpoint for this sensor type's data."""
+    capability = _SENSOR_TYPE_CAPABILITY.get(sensor_type)
+    return capability is None or provider_supports(provider, capability)
 
 # Entity display names live in the translation files (translations/<lang>.json
 # under entity.sensor.<sensor_type>.name), applied via each sensor's
@@ -105,22 +124,28 @@ SYNC_STATUSES = (
     "rate_limited",          # provider is rate/quota limiting requests
     "authentication_failed",  # provider rejected the API key (needs reauth)
     "provider_unavailable",  # provider unreachable and no data was ever fetched
+    "provider_unsupported",  # this provider has no endpoint for this sensor's data
 )
 
 
-def compute_sync_status(*, auth_failed, rate_limited, has_data, has_error, fetching=False):
+def compute_sync_status(*, auth_failed, rate_limited, has_data, has_error,
+                        fetching=False, provider_supported=True):
     """Derive the lifecycle status from the sensor's flags.
 
     Precedence: an auth failure and a rate limit are surfaced first (they need
     user attention / explain missing data); otherwise, before the first
     successful fetch we distinguish a fetch in progress ("fetching") and the
     idle pre-fetch window ("initializing") from a provider that is unreachable
-    ("provider_unavailable"). Once data exists the status is "ready"."""
+    ("provider_unavailable"). A sensor whose data this provider has no endpoint
+    for reports "provider_unsupported": a standing fact, not a fault, so the
+    entry status ignores it. Once data exists the status is "ready"."""
     if auth_failed:
         return "authentication_failed"
     if rate_limited:
         return "rate_limited"
     if not has_data:
+        if not provider_supported:
+            return "provider_unsupported"
         if has_error:
             return "provider_unavailable"
         return "fetching" if fetching else "initializing"

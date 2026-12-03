@@ -19,6 +19,7 @@ from custom_components.soccer_live.const import (
     espn_request_headers,
     provider_supports,
     recommended_card_types,
+    sensor_type_supported,
 )
 
 # Every sensor type that gets a localised display name (via translation_key).
@@ -78,9 +79,28 @@ def test_club_and_live_odds_are_api_football_only():
 
 
 def test_both_providers_share_the_core_capabilities():
-    core = {"fixtures", "scores", "standings", "top_scorers"}
+    core = {"fixtures", "scores", "standings"}
     assert core <= set(PROVIDER_CAPABILITIES[PROVIDER_ESPN])
     assert core <= set(PROVIDER_CAPABILITIES[PROVIDER_API_FOOTBALL])
+
+
+def test_espn_no_longer_claims_top_scorers():
+    # ESPN removed its top-scorer `/leaders` endpoint (now 404), so the
+    # capability was dropped; API-Football still provides it.
+    assert provider_supports(PROVIDER_ESPN, "top_scorers") is False
+    assert provider_supports(PROVIDER_API_FOOTBALL, "top_scorers") is True
+
+
+def test_sensor_type_supported():
+    # A type backed by a missing endpoint is unsupported; others and unknown
+    # types (e.g. match_day, which has no capability name) stay supported.
+    assert sensor_type_supported(PROVIDER_ESPN, "top_scorers") is False
+    assert sensor_type_supported(PROVIDER_API_FOOTBALL, "top_scorers") is True
+    assert sensor_type_supported(PROVIDER_ESPN, "match_day") is True
+    assert sensor_type_supported(PROVIDER_ESPN, "standings") is True
+    assert sensor_type_supported(PROVIDER_ESPN, "news") is True
+    assert sensor_type_supported(PROVIDER_API_FOOTBALL, "news") is False
+    assert sensor_type_supported(PROVIDER_ESPN, "team_matches") is True
 
 
 def test_unknown_provider_supports_nothing():
@@ -121,6 +141,24 @@ def test_compute_sync_status_ready_and_priorities():
     # Rate limit is reported even before any data arrives.
     assert compute_sync_status(auth_failed=False, rate_limited=True,
                                has_data=False, has_error=True) == "rate_limited"
+
+
+def test_compute_sync_status_provider_unsupported():
+    # No endpoint for this data: a standing fact, reported ahead of the
+    # unreachable/initializing distinction and regardless of a transient error.
+    assert compute_sync_status(auth_failed=False, rate_limited=False,
+                               has_data=False, has_error=True,
+                               provider_supported=False) == "provider_unsupported"
+    assert compute_sync_status(auth_failed=False, rate_limited=False,
+                               has_data=False, has_error=False,
+                               provider_supported=False) == "provider_unsupported"
+    # Auth/rate limit still win, and once data exists it reads ready.
+    assert compute_sync_status(auth_failed=True, rate_limited=False,
+                               has_data=False, has_error=False,
+                               provider_supported=False) == "authentication_failed"
+    assert compute_sync_status(auth_failed=False, rate_limited=False,
+                               has_data=True, has_error=False,
+                               provider_supported=False) == "ready"
 
 
 def test_recommended_card_types():

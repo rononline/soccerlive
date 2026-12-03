@@ -34,6 +34,7 @@ from .const import (
     compute_sync_status,
     espn_request_headers,
     recommended_card_types,
+    sensor_type_supported,
 )
 from .polling import adaptive_poll_interval, request_priority_plan
 from .sensor_api_football import ApiFootballMixin
@@ -437,15 +438,21 @@ class SoccerLiveRuntimeSensor(Entity):
                 for entity in self._source_entities()
                 if hasattr(entity, "_sync_status")
             ]
+            # A sensor whose data this provider has no endpoint for (e.g. ESPN
+            # top scorers) is a standing fact, not a fault, so it must not drag
+            # the whole entry's status down.
+            relevant = [s for s in statuses if s != "provider_unsupported"]
             for status in (
                 "authentication_failed",
                 "rate_limited",
                 "provider_unavailable",
                 "initializing",
             ):
-                if status in statuses:
+                if status in relevant:
                     return status
-            return "ready" if statuses else "initializing"
+            if relevant:
+                return "ready"
+            return "provider_unsupported" if statuses else "initializing"
 
         if self._kind == "next_kickoff":
             now = datetime.now(timezone.utc)
@@ -1341,6 +1348,12 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
                         await asyncio.sleep(2)
                 except asyncio.TimeoutError:
                     self._last_error = f"Timeout while fetching {self._provider_label} data"
+                    # This tak used to log nothing, so a stuck fetch left no
+                    # trace in the journal — note which URL and attempt timed out.
+                    _LOGGER.debug(
+                        "%s: timeout fetching %s (attempt %s/%s)",
+                        self._name, url, retries + 1, self._MAX_FETCH_ATTEMPTS,
+                    )
                     retries += 1
                     if retries < self._MAX_FETCH_ATTEMPTS:
                         await asyncio.sleep(2)
@@ -2536,6 +2549,9 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
             fetching=bool(
                 getattr(self, "_coordinator", None)
                 and self._coordinator.is_fetching
+            ),
+            provider_supported=sensor_type_supported(
+                self._provider, self._sensor_type
             ),
         )
 

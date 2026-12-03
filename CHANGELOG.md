@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.23.23 (2026-12-03)
+- fix: one dead sensor no longer paints the whole entry red. An entry's `runtime_status` ("Sync status") takes the worst status of its sensors, so an ESPN Eredivisie entry reported `provider_unavailable` purely because its Topscorers sensor had no data — while the match sensor was healthy (`ready`, 100/100). A sensor whose data this provider has no endpoint for now reports a distinct `provider_unsupported` status, which the entry-level `runtime_status` ignores, so a single unsupported sensor can't drag a healthy entry down
+- fix: drop the untrue `top_scorers` capability from the ESPN provider. ESPN removed its top-scorer `/leaders` endpoint — it now returns HTTP 404 across leagues (ned.1, eng.1, ger.1), on every base URL and with or without a season — so advertising `top_scorers` for ESPN was a false claim. The config flow no longer offers ESPN top scorers; API-Football top scorers are unaffected. Side effect: an API-Football `news` sensor (never an advertised API-Football capability, and already not offered) likewise reads `provider_unsupported`
+- debug: the fetch-timeout branch now logs the URL and attempt number; it was silent, so a stuck fetch left no trace in the journal
+- tests: `provider_unsupported` precedence in `compute_sync_status`, `sensor_type_supported` across providers and types (including the safe default for a type with no capability name, e.g. `match_day`), and that ESPN no longer claims `top_scorers`
+
 ## v3.23.22 (2026-12-03)
 - fix: PSV now resolves a Dutch TV channel. API-Football writes "PSV Eindhoven" while the Ziggo guide writes "PSV", so the distinctive-token match landed on `eindhoven` (absent from the guide's "PSV" line) and every PSV fixture silently stayed on `broadcasts=[]`. `eindhoven` is now treated as a shared place-name token, so both sources reduce to `psv`; "FC Eindhoven" still resolves via the raw-token fallback. Verified against this weekend's real guide lines — PSV goes from miss to hit, the other eleven Dutch fixtures are unchanged
 - fix: the Ziggo segment cache no longer grows unbounded. Each ~700 kB block (~2 MB parsed) was kept forever once fetched, so over a season a handful of blocks lingered in memory; expired `seg:` blocks are now evicted on the next fetch, while the long-lived channel-id→name list is kept
