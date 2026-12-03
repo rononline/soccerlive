@@ -1393,6 +1393,7 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
         await self._enrich_club_data()
         await self._enrich_api_football_assists()
         await self._apply_insights()
+        await self._enrich_tv_nl()
         from .fixture_changes import fixture_changes
         self._pending_events.extend(fixture_changes(previous_attrs, self._attributes))
         self._fire_new_lineup_events(previous_attrs, self._attributes)
@@ -1601,6 +1602,70 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
             if store is not None:
                 store.async_delay_save(lambda: {"matches": archive}, 60)
         self._update_repairs()
+
+    async def _enrich_tv_nl(self):
+        """Fold the Dutch ESPN channel into the broadcasts of the upcoming and
+        live match. ESPN's own feed is US-regional and API-Football has no Dutch
+        channel, so for a fixture on Dutch television (a Dutch club or league) we
+        read the airing channel from Ziggo's public guide. Best-effort: a failed
+        or empty lookup leaves the existing broadcasts untouched."""
+        try:
+            from .tv_nl import channels_for, is_dutch_relevant
+
+            attrs = self._attributes
+            matches = attrs.get("matches") or []
+            upcoming = next((m for m in matches if m.get("state") == "pre"), None)
+            live = next((m for m in matches if m.get("state") == "in"), None)
+            session = None
+            for match, is_next in ((upcoming, True), (live, False)):
+                if not match:
+                    continue
+                home, away = match.get("home_team"), match.get("away_team")
+                if not home or not away or "N/A" in (home, away):
+                    continue
+                if not is_dutch_relevant(home, away, self._code):
+                    continue
+                match_dt = self._parse_match_datetime(match.get("date"))
+                if not match_dt:
+                    continue
+                if session is None:
+                    session = async_get_clientsession(self.hass)
+                channels = await channels_for(
+                    session, home, away, match_dt.timestamp(), _LOGGER
+                )
+                if channels:
+                    self._merge_tv_channels(match, channels, attrs, is_next)
+        except Exception as err:  # pragma: no cover - enrichment is best-effort
+            _LOGGER.debug("TV-NL enrichment skipped: %s", err)
+
+    def _merge_tv_channels(self, match, channels, attrs, is_next):
+        """Add the found channel(s) to a match's broadcasts and keep the derived
+        broadcast attributes (next-match scalars, schedule copies) in step."""
+        existing = match.get("broadcasts")
+        if not isinstance(existing, list):
+            existing = [existing] if existing and existing != "N/A" else []
+        added = [c for c in channels if c not in existing]
+        if not added:
+            return
+        match["broadcasts"] = existing + added
+
+        def _extend(container, key):
+            current = container.get(key)
+            current = current if isinstance(current, list) else []
+            container[key] = current + [c for c in added if c not in current]
+
+        if is_next and "next_match_broadcasts" in attrs:
+            _extend(attrs, "next_match_broadcasts")
+            attrs["next_match_broadcast_count"] = len(attrs["next_match_broadcasts"])
+        event_id = match.get("event_id")
+        if event_id:
+            for key in ("schedule_upcoming_matches", "schedule_live_matches"):
+                for item in attrs.get(key) or []:
+                    if item.get("event_id") == event_id:
+                        _extend(item, "broadcasts")
+            next_match = attrs.get("next_match")
+            if isinstance(next_match, dict) and next_match.get("event_id") == event_id:
+                _extend(next_match, "broadcasts")
 
     def _queue_race_milestones(self, race):
         """Emit each mathematical competition milestone once per runtime."""
