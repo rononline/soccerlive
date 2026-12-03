@@ -1166,6 +1166,11 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
         # `_sync_status()` reports this as `provider_unsupported`; the adaptive
         # timer is still re-armed so nothing downstream stalls.
         if not sensor_type_supported(self._provider, self._sensor_type):
+            # The 404 used to supply this readable state as a side effect; with
+            # the request skipped the sensor would sit at `unknown` forever.
+            # Only when nothing was restored, so a snapshot keeps precedence.
+            if self._state is None:
+                self._state = "Not available"
             _LOGGER.debug(
                 "Skipping update for %s: %s has no endpoint for sensor type %s",
                 self._name, self._provider, self._sensor_type,

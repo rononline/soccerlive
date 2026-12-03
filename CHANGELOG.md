@@ -1,5 +1,9 @@
 # Changelog
 
+## v3.23.25 (2026-12-03)
+- fix: an unsupported sensor (e.g. ESPN top scorers) now shows a readable state instead of going `unknown`. Skipping the guaranteed-404 request in v3.23.24 also removed the side effect that used to set the sensor's state, so a scorers card ("Onbekend") lost its text once the request was dropped. The sensor now falls back to "Not available" when nothing was restored, while a restored snapshot still takes precedence
+- tests: an unsupported sensor type reports "Not available" after an update that makes no request
+
 ## v3.23.24 (2026-12-03)
 - fix: drop ESPN's US regional feed for matches on Dutch television. ESPN's own `geoBroadcasts` are geo-targeted to the caller, so from the Netherlands an Eredivisie fixture came back as the American `ESPN+` — a wrong channel, not a missing one, sitting next to the correct Ziggo lookup in the same list. For an installation whose Home Assistant country is `NL`, US-only names (`ESPN+`, `ESPN Deportes`, …) are now removed from a fixture that involves a Dutch club or league, letting the Ziggo channel stand; elsewhere the ESPN value is kept untouched, and an empty/other country changes nothing (safe fallback)
 - fix: an ESPN `match_day` (competition) sensor now exposes the same derived attributes as the API-Football one. It previously returned only the raw match list — no `next_match_*`, `schedule_*`, `has_upcoming_match`/`has_live_match`, etc. — because the ESPN branch skipped the shared attribute computation that the API-Football branch runs. Event detection stays off for this whole-league branch (as on API-Football), so it doesn't dispatch a goal/card event per league match

@@ -127,6 +127,7 @@ def _sensor(sensor_type, code="ned.1", team_name=None, team_id="1234", provider=
     sensor._pending_events = []
     sensor._live_unsub = None
     sensor._enable_live_odds = False
+    sensor._state = None
 
     async def _calendar_should_not_be_called():
         raise AssertionError(f"calendar should not be called for {sensor_type}")
@@ -1812,6 +1813,7 @@ def test_unsupported_sensor_type_skips_the_request():
     result = asyncio.run(sensor._async_update_impl())
     assert result is None
     assert scheduled == [True]
+    assert sensor.state == "Not available"
 
 
 def _calendar_should_not_be_called_factory(sensor):
