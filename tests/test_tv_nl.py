@@ -11,6 +11,7 @@ import sys
 import types
 from datetime import datetime, timezone
 from pathlib import Path
+from time import monotonic
 
 import pytest
 
@@ -46,6 +47,10 @@ def test_core_normalisation():
     assert tv_nl._core("AZ Alkmaar") == "az"
     assert tv_nl._core("AZ") == "az"
     assert tv_nl._core("Go Ahead Eagles") == "eagles"
+    # API-Football writes "PSV Eindhoven", Ziggo writes "PSV": the stop word
+    # keeps both on "psv" instead of the city that only one source carries.
+    assert tv_nl._core("PSV Eindhoven") == "psv"
+    assert tv_nl._core("PSV") == "psv"
     # Every token is a stop word -> keep the longest raw one, never empty.
     assert tv_nl._core("FC Eindhoven") == "eindhoven"
     assert tv_nl._core("") == ""
@@ -208,3 +213,47 @@ async def _test_channels_for_unknown_fixture_is_empty():
     session = _FakeSession()
     out = await tv_nl.channels_for(session, "Arsenal", "Chelsea", _KICKOFF, _LOG)
     assert out == []
+
+
+def test_channels_for_psv_resolves():
+    # Regression: "PSV Eindhoven" (API-Football) vs "PSV" (Ziggo) used to miss.
+    asyncio.run(_test_channels_for_psv_resolves())
+
+
+async def _test_channels_for_psv_resolves():
+    segment = {
+        "entries": [
+            {
+                "channelId": "c_espn",
+                "events": [
+                    {"seriesName": "AZ - PSV", "startTime": 1000, "endTime": 8000,
+                     "isLive": True, "isSportsTeamEvent": True},
+                ],
+            },
+        ]
+    }
+
+    class _PsvSession(_FakeSession):
+        def get(self, url, timeout=None):
+            self.calls.append(url)
+            if "/segments/" in url:
+                return _FakeResponse(segment)
+            return _FakeResponse([{"id": "c_espn", "name": "ESPN"}])
+
+    out = await tv_nl.channels_for(
+        _PsvSession(), "AZ Alkmaar", "PSV Eindhoven", _KICKOFF, _LOG
+    )
+    assert out == ["ESPN"]
+
+
+def test_stale_segment_is_evicted():
+    asyncio.run(_test_stale_segment_is_evicted())
+
+
+async def _test_stale_segment_is_evicted():
+    # A segment past its TTL is removed on the next fetch; the channel list stays.
+    tv_nl._cache["seg:OLD"] = (monotonic() - tv_nl._SEGMENT_TTL - 1, {"entries": []})
+    tv_nl._cache["channels"] = (monotonic() - tv_nl._SEGMENT_TTL - 1, [])
+    await tv_nl.channels_for(_FakeSession(), "Feyenoord", "Willem II", _KICKOFF, _LOG)
+    assert "seg:OLD" not in tv_nl._cache
+    assert "channels" in tv_nl._cache

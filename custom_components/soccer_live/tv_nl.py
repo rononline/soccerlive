@@ -62,7 +62,7 @@ _NL_COMPETITIONS = {"ned.1", "ned.2"}
 # leaves the distinctive part of the name as the token we compare on. If every
 # token is a stop word (e.g. "FC Eindhoven"), :func:`_core` keeps the longest
 # raw token instead, so a club never collapses to nothing.
-_STOP = {"fc", "sc", "afc", "bv", "cv", "rotterdam", "nijmegen", "alkmaar"}
+_STOP = {"fc", "sc", "afc", "bv", "cv", "rotterdam", "nijmegen", "alkmaar", "eindhoven"}
 
 # Module-level caches, shared across every config entry in the process so the
 # same six-hour block is fetched once for all of them. Guarded by a single lock
@@ -160,7 +160,15 @@ async def _get_json(session, url, cache_key, ttl, logger):
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             logger.debug("Ziggo EPG %s fetch failed: %s", cache_key, err)
             return None
-        _cache[cache_key] = (monotonic(), data)
+        now = monotonic()
+        # Drop expired segments so the cache can't accumulate stale ~2 MB blocks
+        # across matchdays; the long-lived channel list is left in place.
+        for stale in [
+            k for k, (ts, _) in _cache.items()
+            if k.startswith("seg:") and now - ts >= _SEGMENT_TTL
+        ]:
+            del _cache[stale]
+        _cache[cache_key] = (now, data)
         return data
 
 
