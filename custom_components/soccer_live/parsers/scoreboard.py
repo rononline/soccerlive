@@ -6,7 +6,13 @@ from zoneinfo import ZoneInfo
 
 from dateutil import parser
 
-from ..tv_nl import strip_us_broadcasts
+try:
+    # Works inside the integration package. The parser unit tests load this
+    # module by file path (no parent package), where the relative import fails;
+    # fall back to a no-op so collection still works.
+    from ..tv_nl import strip_us_broadcasts
+except ImportError:  # pragma: no cover - only in the path-loaded unit tests
+    strip_us_broadcasts = None
 
 
 def _as_dict(v):
@@ -268,7 +274,9 @@ def process_match_data(data, hass, team_name=None, team_id=None, next_match_only
                 # that means "ESPN+" on an Eredivisie fixture, so drop it and let
                 # the Ziggo lookup supply the real channel; elsewhere the ESPN
                 # value stands. Empty country -> unchanged (safe fallback).
-                if getattr(getattr(hass, "config", None), "country", None) == "NL":
+                if strip_us_broadcasts is not None and getattr(
+                    getattr(hass, "config", None), "country", None
+                ) == "NL":
                     broadcasts = strip_us_broadcasts(
                         home_team, away_team, None, broadcasts
                     )
