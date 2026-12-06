@@ -28,6 +28,10 @@ updates:
     ignore:
       - dependency-name: "pytest"
       - dependency-name: "pytest-asyncio"
+      # PyYAML is exact-pinned by Home Assistant itself (==6.0.3), so any bump
+      # fails the real HA test job's resolution the same way. It moves only
+      # together with HA; align the pin by hand when HA bumps it.
+      - dependency-name: "pyyaml"
       # python-dateutil 4.0.0 is a major bump that sent the real HA test job's
       # dependency resolution "too deep" (a 40+ min backtrack against the HA
       # tree) and would need API vetting anyway. Keep taking minor/patch updates
