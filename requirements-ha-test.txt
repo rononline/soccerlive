@@ -9,3 +9,8 @@
 # Pin the plugin version to one matching the Home Assistant version you target.
 # Requires the Python 3.14 runtime used by this CI job (see tests.yaml ha-tests).
 pytest-homeassistant-custom-component==0.13.375
+# habluetooth 10.0.0 (2026-12-20) renamed habluetooth.util.recover_adapter to
+# recover_adapter_with_result, but phacc's mock_bluetooth fixture still patches
+# the old name, so every HA test errors at setup. Pin to the last 9.x (which
+# still has recover_adapter) until phacc ships a habluetooth-10 compatible build.
+habluetooth==9.0.0
