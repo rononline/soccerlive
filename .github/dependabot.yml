@@ -32,6 +32,11 @@ updates:
       # fails the real HA test job's resolution the same way. It moves only
       # together with HA; align the pin by hand when HA bumps it.
       - dependency-name: "pyyaml"
+      # habluetooth 10.0.0 renamed util.recover_adapter, which phacc's
+      # mock_bluetooth fixture still patches, so it errors every HA test at
+      # setup. We pin habluetooth==9.0.0 in requirements-ha-test.txt; unpin and
+      # bump it by hand once phacc supports habluetooth 10.
+      - dependency-name: "habluetooth"
       # python-dateutil 4.0.0 is a major bump that sent the real HA test job's
       # dependency resolution "too deep" (a 40+ min backtrack against the HA
       # tree) and would need API vetting anyway. Keep taking minor/patch updates
