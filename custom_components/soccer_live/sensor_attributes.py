@@ -120,7 +120,10 @@ class MatchAttributesMixin:
             computed["has_live_match"] = False
         
         # Upcoming match info
-        upcoming_matches = [m for m in matches if m.get("state") == "pre"]
+        # Same rule as _compute_schedule_summary: a postponed fixture keeps
+        # state == "pre" but is not an upcoming match, so it must not feed the
+        # next_match_* attributes (and upcoming_matches_count tracks this list).
+        upcoming_matches = [m for m in matches if is_scheduled(m)]
         if upcoming_matches:
             computed.update(self._compute_next_match_attributes(upcoming_matches[0]))
             computed["has_upcoming_match"] = True

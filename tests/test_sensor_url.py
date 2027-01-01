@@ -1887,3 +1887,26 @@ def test_schedule_summary_routes_postponed_out_of_upcoming():
     postponed = out["schedule_postponed_matches"][0]
     assert postponed["status"] == "Match Postponed"
     assert postponed["period"] == "PST"
+
+
+def test_next_match_attributes_skip_postponed_fixture():
+    # The flat next_match_* attributes and upcoming_matches_count must use the
+    # same is_scheduled() rule as the schedule summary, so a postponed fixture
+    # (state "pre", period PST) is never surfaced as the next match.
+    sensor = _sensor("team_matches", provider="api_football")
+    matches = [
+        {"event_id": "p1", "date": None, "state": "pre",
+         "status": "Match Postponed", "period": "PST",
+         "home_team": "ADO Den Haag", "away_team": "Excelsior"},
+        {"event_id": "u1", "date": None, "state": "pre",
+         "status": "Not Started", "period": "NS",
+         "home_team": "Twente", "away_team": "Fortuna Sittard"},
+    ]
+    out = sensor._compute_all_matches_attributes(matches, detect_events=False)
+    assert out["has_upcoming_match"] is True
+    assert out["next_match_home_team"] == "Twente"
+    assert out["next_match_away_team"] == "Fortuna Sittard"
+    assert out["next_match_event_id"] == "u1"
+    # The two tallies must agree -- they used to differ by exactly the one
+    # postponed fixture.
+    assert out["upcoming_matches_count"] == out["schedule_upcoming_count"] == 1
