@@ -20,6 +20,7 @@ import aiohttp
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import PROVIDER_API_FOOTBALL
+from .match_contract import is_scheduled
 from .polling import request_priority_plan
 
 _LOGGER = logging.getLogger(__name__)
@@ -210,8 +211,11 @@ class ApiFootballMixin:
         return (live + upcoming)[:3]
 
     def _next_upcoming_api_football_match(self, matches):
-        """The nearest not-yet-started match with an event id, or None."""
-        upcoming = [m for m in matches if m.get("state") == "pre" and m.get("event_id")]
+        """The nearest not-yet-started match with an event id, or None.
+
+        A postponed/cancelled fixture still has ``state == "pre"`` but must not
+        be offered as the next match, so filter on ``is_scheduled``."""
+        upcoming = [m for m in matches if is_scheduled(m) and m.get("event_id")]
         if not upcoming:
             return None
         upcoming.sort(key=lambda m: m.get("date_iso") or "")

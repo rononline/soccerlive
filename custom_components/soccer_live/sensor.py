@@ -36,6 +36,7 @@ from .const import (
     recommended_card_types,
     sensor_type_supported,
 )
+from .match_contract import is_scheduled
 from .polling import adaptive_poll_interval, request_priority_plan
 from .sensor_api_football import ApiFootballMixin
 from .sensor_attributes import MatchAttributesMixin
@@ -633,6 +634,7 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
     _unrecorded_attributes = frozenset({
         "matches", "previous_matches", "upcoming_matches", "next_match", "current_match",
         "schedule_live_matches", "schedule_upcoming_matches", "schedule_recent_matches",
+        "schedule_postponed_matches",
         "standings_groups", "scorers", "assists", "articles", "rounds",
         "head_to_head", "league_info", "club", "club_changes", "card_defaults",
         "data_quality", "data_alerts", "matchday", "match_readiness", "match_archive",
@@ -2796,7 +2798,7 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
                 _live = [m for m in matches if m.get("state") == "in"]
                 _recent_post = [m for m in matches
                     if m.get("state") == "post" and is_within_recent_window(m.get("date"), self._recent_match_hours)]
-                _upcoming = [m for m in matches if m.get("state") == "pre"]
+                _upcoming = [m for m in matches if is_scheduled(m)]
                 if _live:
                     next_match = _live[0]
                 elif _recent_post:
@@ -2851,7 +2853,7 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
                 _live = [m for m in all_matches if m.get("state") == "in"]
                 _recent_post = [m for m in all_matches
                     if m.get("state") == "post" and is_within_recent_window(m.get("date"), self._recent_match_hours)]
-                _upcoming = [m for m in all_matches if m.get("state") == "pre"]
+                _upcoming = [m for m in all_matches if is_scheduled(m)]
                 if _live:
                     next_match = _live[0]
                 elif _recent_post:
@@ -2891,7 +2893,7 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
                     }
                     for m in list(reversed(finished_matches))[:10]
                 ]
-                pre_in_matches = [m for m in all_matches if m.get("state") in ("pre", "in")]
+                pre_in_matches = [m for m in all_matches if m.get("state") == "in" or is_scheduled(m)]
                 skip = 1 if next_match and next_match.get("state") in ("pre", "in") else 0
                 upcoming_matches = [
                     {
@@ -3038,7 +3040,7 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
                 _live = [m for m in matches if m.get("state") == "in"]
                 _recent_post = [m for m in matches
                     if m.get("state") == "post" and is_within_recent_window(m.get("date"), self._recent_match_hours)]
-                _upcoming = [m for m in matches if m.get("state") == "pre"]
+                _upcoming = [m for m in matches if is_scheduled(m)]
                 if _live:
                     next_match = _live[0]
                 elif _recent_post:
@@ -3058,7 +3060,7 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
                         fm = finished_matches[-1]
                         state = f"✅ {fm.get('home_team','?')} {fm.get('home_score','?')} - {fm.get('away_score','?')} {fm.get('away_team','?')}"
                     else:
-                        upcoming_matches = [m for m in matches if m.get("state") == "pre"]
+                        upcoming_matches = [m for m in matches if is_scheduled(m)]
                         if upcoming_matches:
                             um = upcoming_matches[0]
                             state = f"⏳ {um.get('home_team','?')} vs {um.get('away_team','?')} ({um.get('date','?')})"
@@ -3095,7 +3097,7 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
             _live = [m for m in all_matches if m.get("state") == "in"]
             _recent_post = [m for m in all_matches
                 if m.get("state") == "post" and is_within_recent_window(m.get("date"), self._recent_match_hours)]
-            _upcoming = [m for m in all_matches if m.get("state") == "pre"]
+            _upcoming = [m for m in all_matches if is_scheduled(m)]
 
             if _live:
                 next_match = _live[0]
@@ -3136,7 +3138,7 @@ class SoccerLiveSensor(ApiFootballMixin, MatchAttributesMixin, EventDispatchMixi
                 }
                 for m in list(reversed(finished_matches))[:10]
             ]
-            pre_in_matches = [m for m in all_matches if m.get("state") in ("pre", "in")]
+            pre_in_matches = [m for m in all_matches if m.get("state") == "in" or is_scheduled(m)]
             # Skip the first entry only when next_match itself is pre/in (it is shown separately).
             # When next_match is a recently finished match, the first pre/in is genuinely upcoming.
             skip = 1 if next_match and next_match.get("state") in ("pre", "in") else 0

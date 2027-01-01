@@ -1860,3 +1860,30 @@ def test_api_football_explicit_season_overrides_auto(monkeypatch):
         2024, datetime(2026, 5, 2), datetime(2027, 7, 1),
         datetime(2027, 1, 1), monkeypatch,
     ) == 2024
+
+
+def test_schedule_summary_routes_postponed_out_of_upcoming():
+    # A postponed fixture keeps state "pre" but must not sit in the upcoming
+    # slice; it gets its own list and keeps status/period so cards can see it.
+    sensor = _sensor("team_matches", provider="api_football")
+    matches = [
+        {"event_id": "u1", "date": None, "state": "pre",
+         "status": "Not Started", "period": "NS",
+         "home_team": "A", "away_team": "B"},
+        {"event_id": "p1", "date": None, "state": "pre",
+         "status": "Match Postponed", "period": "PST",
+         "home_team": "ADO Den Haag", "away_team": "Excelsior"},
+        {"event_id": "l1", "date": None, "state": "in",
+         "status": "Second half", "home_team": "C", "away_team": "D"},
+        {"event_id": "r1", "date": None, "state": "post",
+         "home_team": "E", "away_team": "F"},
+    ]
+    out = sensor._compute_schedule_summary(matches)
+    assert [m["event_id"] for m in out["schedule_upcoming_matches"]] == ["u1"]
+    assert [m["event_id"] for m in out["schedule_postponed_matches"]] == ["p1"]
+    assert out["schedule_upcoming_count"] == 1
+    assert out["schedule_postponed_count"] == 1
+    # The postponed entry carries the evidence a card needs to label it.
+    postponed = out["schedule_postponed_matches"][0]
+    assert postponed["status"] == "Match Postponed"
+    assert postponed["period"] == "PST"

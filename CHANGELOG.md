@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.23.27 (2027-01-01)
+- fix: a postponed (or cancelled) match is no longer shown as the "next" match. Such a fixture keeps `state = "pre"` (it hasn't been played), so it was picked as the next/upcoming match and pushed ahead of the real next one — the card had no way to tell, because the upcoming schedule entries didn't carry the status. Next-match selection and the upcoming schedule now use `is_scheduled()` (derived from `match_phase`, which already detects "postponed"/"cancelled"), so only genuinely playable fixtures headline. Applies to every provider and sensor type (ESPN and API-Football both fill `status`)
+- feat: postponed/cancelled fixtures are surfaced instead of dropped — a new `schedule_postponed_matches` attribute (with `schedule_postponed_count`), and the schedule entries now include `status` and `period` so a card can label a postponement itself. `schedule_postponed_matches` is kept out of the recorder like the other schedule lists
+- tests: `is_scheduled` across scheduled/postponed/cancelled/live/finished, and that the schedule summary routes a postponed fixture out of upcoming into its own list with status/period intact
+
 ## v3.23.26 (2027-01-01)
 - fix: API-Football fixtures no longer go empty on 1 January. With the season on auto, the match sensors derived the season from the monitoring window: a window spanning the new year (e.g. 2026-05 → 2027-07) made the current year win, so at midnight on 1 January it jumped to a season API-Football hasn't published yet and every fixture query returned 0 results — with no error (api_status ok, sync_status ready), so it looked healthy while "No matches available". The season is now derived from the August boundary for all sensor types (2026/27 is season "2026"; the current season is this year from August, the previous year before it), the same rule standings and top scorers already used — which is why those kept working through the rollover. Affects every api_football entry with a monitoring window that crosses the year boundary; ESPN entries were never affected. A season set explicitly in the options still wins
 

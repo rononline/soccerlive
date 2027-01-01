@@ -26,6 +26,16 @@ def match_phase(match):
     return "first_half"
 
 
+def is_scheduled(match):
+    """True when a match is genuinely still to be played.
+
+    A postponed or cancelled fixture keeps ``state == "pre"`` (it has not been
+    played), but it must never be picked as the "next" match or counted as a
+    normal upcoming one. ``match_phase`` already tells those apart from the
+    status text, so reuse it rather than re-deriving the rule."""
+    return match_phase(match) == "scheduled"
+
+
 def annotate_match(match):
     try:
         from .identity import annotate_identity

@@ -16,6 +16,20 @@ def test_match_phase_normalizes_provider_states():
     assert MODULE.match_phase({"state": "pre", "status": "Postponed"}) == "postponed"
 
 
+def test_is_scheduled_excludes_postponed_and_played():
+    # A genuinely upcoming match is scheduled...
+    assert MODULE.is_scheduled({"state": "pre"})
+    assert MODULE.is_scheduled({"state": "pre", "status": "Not Started", "period": "NS"})
+    # ...but a postponed/cancelled one keeps state "pre" yet is not scheduled.
+    assert not MODULE.is_scheduled(
+        {"state": "pre", "status": "Match Postponed", "period": "PST"}
+    )
+    assert not MODULE.is_scheduled({"state": "pre", "status": "Match Cancelled"})
+    # Live and finished matches are never "scheduled".
+    assert not MODULE.is_scheduled({"state": "in", "status": "Second half"})
+    assert not MODULE.is_scheduled({"state": "post"})
+
+
 def test_current_match_is_separate_from_next_match():
     matches = [
         {"event_id": "1", "state": "in", "status": "Second half"},

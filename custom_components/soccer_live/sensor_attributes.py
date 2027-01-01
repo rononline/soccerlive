@@ -8,6 +8,8 @@ smaller.
 
 from datetime import datetime, timezone
 
+from .match_contract import is_scheduled
+
 
 class MatchAttributesMixin:
     def _compute_next_match_attributes(self, match):
@@ -172,7 +174,12 @@ class MatchAttributesMixin:
 
         unique_matches = sorted(unique_matches, key=sort_key)
         live = [m for m in unique_matches if m.get("state") == "in"]
-        upcoming = [m for m in unique_matches if m.get("state") == "pre"]
+        # A postponed/cancelled fixture keeps state == "pre"; keep it out of the
+        # plain upcoming slice (so it is never shown as the next match) and
+        # surface it in its own list instead of dropping it silently.
+        upcoming = [m for m in unique_matches if is_scheduled(m)]
+        postponed = [m for m in unique_matches
+                     if m.get("state") == "pre" and not is_scheduled(m)]
         recent = [m for m in unique_matches if m.get("state") == "post"][-5:]
 
         def compact(match):
@@ -180,6 +187,8 @@ class MatchAttributesMixin:
                 "event_id": match.get("event_id"),
                 "date": match.get("date"),
                 "state": match.get("state"),
+                "status": match.get("status"),
+                "period": match.get("period"),
                 "clock": match.get("clock"),
                 "home_team": match.get("home_team"),
                 "home_abbrev": match.get("home_abbrev"),
@@ -216,8 +225,10 @@ class MatchAttributesMixin:
             "schedule_match_count": len(unique_matches),
             "schedule_live_count": len(live),
             "schedule_upcoming_count": len(upcoming),
+            "schedule_postponed_count": len(postponed),
             "schedule_recent_count": len(recent),
             "schedule_live_matches": [compact(m) for m in live[:5]],
             "schedule_upcoming_matches": [compact(m) for m in upcoming[:10]],
+            "schedule_postponed_matches": [compact(m) for m in postponed[:10]],
             "schedule_recent_matches": [compact(m) for m in list(reversed(recent))],
         }
