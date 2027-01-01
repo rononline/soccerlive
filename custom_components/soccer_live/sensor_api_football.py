@@ -68,20 +68,20 @@ class ApiFootballMixin:
     def _api_football_effective_season(self):
         if self._api_football_season:
             return self._api_football_season
-        start = self._dyn_start_date or self._start_date
-        end = self._dyn_end_date or self._end_date
+        # API-Football numbers a European season by its starting year: the
+        # 2026/27 season is "2026". Seasons start in August, so from August
+        # the current season is this calendar year and before August it is the
+        # previous one.
+        #
+        # The match sensors used to derive this from the monitoring window
+        # instead, which broke every 1 January: a window spanning the new year
+        # (e.g. 2026-05 .. 2027-07) made `now.year` win, so on 1 Jan it jumped
+        # to a season that is not_yet_published and the API returned 0 results
+        # with no error (api_status ok, sync_status ready) while standings and
+        # top_scorers -- already on this rule -- kept working. Same rule for all
+        # types now.
         now = datetime.now()
-        if self._sensor_type in {"standings", "top_scorers"} and now.month < 8:
-            return now.year - 1
-        if start and end:
-            if start.year == end.year:
-                return start.year
-            if start <= now <= end:
-                return now.year
-            return start.year
-        if start:
-            return start.year
-        return now.year
+        return now.year if now.month >= 8 else now.year - 1
 
     def _api_football_date_range(self):
         start = self._dyn_start_date or self._start_date

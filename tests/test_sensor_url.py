@@ -1820,3 +1820,43 @@ def _calendar_should_not_be_called_factory(sensor):
     async def _boom():
         raise AssertionError("no request should be made for an unsupported type")
     return _boom
+
+
+def _effective_season(provider_season, start, end, now_dt, monkeypatch):
+    sensor = _sensor("team", provider="api_football")
+    sensor._api_football_season = provider_season
+    sensor._start_date = start
+    sensor._end_date = end
+    sensor._dyn_start_date = None
+    sensor._dyn_end_date = None
+
+    class _FixedDatetime:
+        @staticmethod
+        def now(tz=None):
+            return now_dt
+
+    monkeypatch.setattr(_af_mod, "datetime", _FixedDatetime)
+    return sensor._api_football_effective_season()
+
+
+def test_api_football_auto_season_uses_august_boundary(monkeypatch):
+    # API-Football numbers the 2026/27 season "2026"; auto-season must follow
+    # the August boundary, not the (cross-year) monitoring window.
+    window = (datetime(2026, 5, 2), datetime(2027, 7, 1))
+    # Regression: on 1 January a cross-year window used to jump to 2027 -- a
+    # season not yet published -- so fixtures came back empty with no error.
+    assert _effective_season(None, *window, datetime(2027, 1, 1), monkeypatch) == 2026
+    # In autumn the current season is this calendar year.
+    assert _effective_season(None, *window, datetime(2026, 9, 15), monkeypatch) == 2026
+    # Before August the running season is the previous calendar year.
+    assert _effective_season(None, *window, datetime(2026, 7, 31), monkeypatch) == 2025
+    # And from August it rolls over to the new season.
+    assert _effective_season(None, *window, datetime(2027, 8, 1), monkeypatch) == 2027
+
+
+def test_api_football_explicit_season_overrides_auto(monkeypatch):
+    # A season set in the options is returned untouched, whatever the date.
+    assert _effective_season(
+        2024, datetime(2026, 5, 2), datetime(2027, 7, 1),
+        datetime(2027, 1, 1), monkeypatch,
+    ) == 2024

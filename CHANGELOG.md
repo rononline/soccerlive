@@ -1,5 +1,8 @@
 # Changelog
 
+## v3.23.26 (2027-01-01)
+- fix: API-Football fixtures no longer go empty on 1 January. With the season on auto, the match sensors derived the season from the monitoring window: a window spanning the new year (e.g. 2026-05 → 2027-07) made the current year win, so at midnight on 1 January it jumped to a season API-Football hasn't published yet and every fixture query returned 0 results — with no error (api_status ok, sync_status ready), so it looked healthy while "No matches available". The season is now derived from the August boundary for all sensor types (2026/27 is season "2026"; the current season is this year from August, the previous year before it), the same rule standings and top scorers already used — which is why those kept working through the rollover. Affects every api_football entry with a monitoring window that crosses the year boundary; ESPN entries were never affected. A season set explicitly in the options still wins
+
 ## v3.23.25 (2026-12-03)
 - fix: an unsupported sensor (e.g. ESPN top scorers) now shows a readable state instead of going `unknown`. Skipping the guaranteed-404 request in v3.23.24 also removed the side effect that used to set the sensor's state, so a scorers card ("Onbekend") lost its text once the request was dropped. The sensor now falls back to "Not available" when nothing was restored, while a restored snapshot still takes precedence
 - tests: an unsupported sensor type reports "Not available" after an update that makes no request
